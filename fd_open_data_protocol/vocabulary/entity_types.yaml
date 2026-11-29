@@ -7,7 +7,7 @@
 # URIs: https://schema.finddata.tech/entity-type/<id>
 #
 # Entries are never deleted — retirement is expressed with `superseded_by`.
-version: "2026.11"
+version: "2026.12"
 kind: entity-type
 entries:
   - id: country
@@ -23,6 +23,14 @@ entries:
     description: >-
       Municipalities and administrative cities (beijing, shanghai). Aligns with
       schema.org City and Data Commons City, anchored by DCID or GeoNames id.
+  - id: province
+    label_en: Province
+    label_zh: 省级行政区
+    description: >-
+      First-level administrative divisions of mainland China (北京市, 广东省,
+      内蒙古自治区), keyed by the 12-digit NBS/GB administrative code. Distinct
+      from city: province-level statistics (e.g. 分省年度平均工资) must not be
+      coerced into city entities.
   - id: stock
     label_en: Stock
     label_zh: 股票

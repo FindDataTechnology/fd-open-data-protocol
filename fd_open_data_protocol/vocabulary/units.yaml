@@ -8,7 +8,7 @@
 # URIs: https://schema.finddata.tech/unit/<id>
 #
 # Entries are never deleted — retirement is expressed with `superseded_by`.
-version: "2026.11"
+version: "2026.12"
 kind: unit
 entries:
   # --- Monetary ---------------------------------------------------------------
@@ -92,6 +92,16 @@ entries:
     label_zh: 年
     description: A duration measured in calendar years.
     un_cefact_code: ANN
+
+  - id: hectare
+    label_en: Hectare
+    label_zh: 公顷
+    description: >-
+      Land area of 10 000 square metres. Used for planted/flowering area
+      cross-sections (AIPH yearbook per flower product and country).
+      Added by add-flower-vertical wave 2 (2026-11-08) because the flower
+      planted-area series had no dimension-bearing unit in this registry.
+    un_cefact_code: HAR
 
   - id: count
     label_en: Count
