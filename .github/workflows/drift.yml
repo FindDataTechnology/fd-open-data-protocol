@@ -1,0 +1,35 @@
+name: ontology-drift
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          repository: FindDataTechnology/fd-industry-data
+          path: fd-industry-data
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Report-only for now: drift is a fact to surface, not a gate yet.
+      - name: Vocabulary drift inventory
+        run: |
+          python scripts/ontology_drift_inventory.py \
+            --spiders-dir fd-industry-data/spiders --out drift-out
+          cat drift-out/drift.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drift
+          path: drift-out/
