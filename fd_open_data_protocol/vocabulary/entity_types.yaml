@@ -227,3 +227,108 @@ entries:
       parsed target of a 限定支付范围 clause (限伴有出血的胃、十二指肠溃疡).
       Keyed by a normalised indication string; kept distinct from `drug` so a
       restriction can be compared across drugs and catalog editions.
+  # --- 2026-11-30 additive: drift-ruled real source usage (reconcile-fd-open-data-ontology P1) ---
+  - id: region
+    label_en: Region
+    label_zh: 区域
+    description: >-
+      Sub-national or statistical regions keyed by their own code; sibling to
+      country. Aligns with schema.org AdministrativeArea / Data Commons geo.
+  - id: market
+    label_en: Market
+    label_zh: 市场
+    description: >-
+      A trading or industry market (e.g. a commodity market, a stock exchange
+      market). Distinct from `venue` (a physical exchange place).
+  - id: product
+    label_en: Product
+    label_zh: 产品
+    description: >-
+      A good or product sold or tracked. Aligns with schema.org Product;
+      overlaps `item` at the foundation layer.
+  - id: world
+    label_en: World (global total)
+    label_zh: 全球
+    description: >-
+      A global/aggregate scope with no single country (world totals). Prefer
+      `region` for a sub-global area; `world` marks the global aggregate.
+  - id: location
+    label_en: Location
+    label_zh: 地点
+    description: >-
+      A generic location (point/area/venue) not resolvable to a stricter place
+      type. Aligns with schema.org Place.
+  - id: bank
+    label_en: Bank
+    label_zh: 银行
+    description: >-
+      A bank as an organisation subtype, to carry bank-specific attributes
+      without overloading `organization`.
+  - id: resource
+    label_en: Natural resource
+    label_zh: 资源
+    description: >-
+      A natural resource or resource endowment (minerals, water, arable land).
+  - id: work
+    label_en: Work
+    label_zh: 作品
+    description: >-
+      A creative work (film, book, artwork). Aligns with schema.org CreativeWork.
+  - id: bond_aggregate
+    label_en: Bond aggregate
+    label_zh: 债券聚合
+    description: >-
+      An aggregate bond figure (a cohort/index of bonds), keyed by the cohort
+      definition rather than an individual instrument.
+  - id: contract
+    label_en: Contract
+    label_zh: 合同
+    description: >-
+      A contract as a document/agreement. Aligns with foundation `agreement`.
+  - id: npl_transfer
+    label_en: NPL transfer
+    label_zh: 不良资产转让
+    description: >-
+      A non-performing-loan transfer bundle (清收/转让标的).
+  - id: bond_rating_bucket
+    label_en: Bond rating bucket
+    label_zh: 债券评级分档
+    description: >-
+      A rating bucket (AAA/AA+/…/default) used to group bonds, not an issuer.
+  - id: institution_category
+    label_en: Institution category
+    label_zh: 机构类别
+    description: >-
+      A classification axis over institutions (by type/ownership).
+  - id: organization_category
+    label_en: Organization category
+    label_zh: 组织类别
+    description: >-
+      A classification axis over organizations (by type/sector).
+  - id: movie
+    label_en: Movie
+    label_zh: 影片
+    description: >-
+      A released film title (row-office/streaming), distinct from generic `work`.
+  - id: crop_variety
+    label_en: Crop variety
+    label_zh: 作物品种
+    description: >-
+      A specific crop cultivar/variety (e.g. a rose cultivar in planted-area data).
+  - id: enterprise
+    label_en: Enterprise
+    label_zh: 企业
+    description: >-
+      An enterprise/business entity; sibling to `organization`, kept distinct
+      where the source keys by enterprise/credit registry rather than a party id.
+  - id: standard
+    label_en: Standard / specification
+    label_zh: 标准/规范
+    description: >-
+      A standard or specification document (national/industry standard).
+  - id: creator
+    label_en: Creator
+    label_zh: 创作者
+    description: >-
+      The creator/author of a work (person or body), keyed where the work has a
+      creator role distinct from the person entity.
