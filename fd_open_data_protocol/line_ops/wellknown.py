@@ -70,3 +70,33 @@ def manifest_response(anchor: Path | str | None = None) -> tuple[int, bytes, lis
     return 200, raw, json_headers + [
         (b"cache-control", MANIFEST_CACHE_CONTROL.encode()),
     ]
+
+
+def register(mcp, anchor: Path | str | None = None) -> None:
+    """Mount the endpoint on a FastMCP instance (stdio has no HTTP face, so skip).
+
+    ``custom_route`` is used rather than wrapping ASGI so the route exists in
+    both HTTP branches (bearer gate on or off). The auth gate's exempt-path list
+    must include ``WELL_KNOWN_PATH`` too, otherwise a line with a token returns
+    401 to anonymous discovery.
+
+    :param anchor: pass the consuming repo's own ``__file__`` (usually from its
+        ``wellknown.py`` adapter) so the manifest candidate chain resolves
+        against that repo, not against this shared package.
+    """
+    if not hasattr(mcp, "custom_route"):  # pragma: no cover - dependency error
+        raise RuntimeError(
+            "fastmcp 缺 custom_route：无法挂 " + WELL_KNOWN_PATH + "（升级依赖，别静默跳过）"
+        )
+    @mcp.custom_route(WELL_KNOWN_PATH, methods=["GET"])
+    async def line_manifest(_request):  # noqa: ANN001 - ASGI boundary
+        from starlette.responses import Response  # only the HTTP branch needs it
+
+        status, body, extra = manifest_response(anchor)
+        headers = {k.decode(): v.decode() for k, v in extra}
+        return Response(
+            content=body,
+            status_code=status,
+            media_type="application/json; charset=utf-8",
+            headers=headers,
+        )

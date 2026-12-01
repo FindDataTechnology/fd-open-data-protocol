@@ -169,3 +169,41 @@ def test_assemble_accepts_gate_cls_and_manifest_anchor():
     params = inspect.signature(assemble).parameters
     assert "gate_cls" in params
     assert "manifest_anchor" in params
+
+
+def test_register_mounts_the_endpoint_and_serves_the_manifest(tmp_path):
+    """共享 register() 的 404/200 两态与缓存头，锚点决定仓根。"""
+    import asyncio
+
+    import pytest
+
+    pytest.importorskip("starlette.responses")
+    from fd_open_data_protocol.line_ops import wellknown
+
+    class FakeMCP:
+        def __init__(self):
+            self.handlers = {}
+
+        def custom_route(self, path, methods):
+            def deco(fn):
+                self.handlers[path] = fn
+                return fn
+
+            return deco
+
+    repo = tmp_path / "repo"
+    (repo / "pkg").mkdir(parents=True)
+    anchor = repo / "pkg" / "server.py"
+    anchor.write_text("")
+    app = FakeMCP()
+    wellknown.register(app, anchor=anchor)
+    handler = app.handlers[wellknown.WELL_KNOWN_PATH]
+
+    missing = asyncio.run(handler(None))
+    assert missing.status_code == 404
+
+    manifest = repo / "line-manifest.json"
+    manifest.write_text('{"line": "x"}')
+    ok = asyncio.run(handler(None))
+    assert ok.status_code == 200
+    assert ok.headers.get("cache-control") == wellknown.MANIFEST_CACHE_CONTROL

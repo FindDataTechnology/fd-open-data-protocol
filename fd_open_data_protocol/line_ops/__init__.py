@@ -28,7 +28,7 @@ from .assemble import assemble
 from .auth_gate import AuthGate, AuthGateMiddleware, bearer_from_scope
 from .client import LineClient, LineError
 from .config import LineSettings, make_settings_class
-from .wellknown import WELL_KNOWN_PATH, manifest_response
+from .wellknown import WELL_KNOWN_PATH, manifest_response, register
 
 __all__ = [
     "assemble",
@@ -41,4 +41,5 @@ __all__ = [
     "make_settings_class",
     "WELL_KNOWN_PATH",
     "manifest_response",
+    "register",
 ]
