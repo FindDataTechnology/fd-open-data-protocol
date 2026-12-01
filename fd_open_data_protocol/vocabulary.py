@@ -277,6 +277,9 @@ def validate_vocabulary(dir: Optional[Union[str, Path]] = None) -> list[str]:
         return [f"{d}: vocabulary directory not found"]
 
     versions: list[tuple[str, str]] = []
+    entity_type_ids: set[str] = set()
+    entity_types_loaded = False
+    relation_refs: list[tuple[Any, str, Any]] = []
 
     for filename in FILES.values():
         path = d / filename
@@ -298,6 +301,33 @@ def validate_vocabulary(dir: Optional[Union[str, Path]] = None) -> list[str]:
             errors.append(f"{filename}: missing required top-level 'entries'")
         else:
             _validate_entries(filename, data["entries"], errors)
+            if isinstance(data["entries"], list):
+                if filename == FILES["entity-type"]:
+                    entity_types_loaded = True
+                    for e in data["entries"]:
+                        if isinstance(e, dict) and isinstance(e.get("id"), str):
+                            entity_type_ids.add(e["id"])
+                elif filename == FILES["relation-type"]:
+                    # Collect domain/range refs to cross-check after all files load.
+                    for e in data["entries"]:
+                        if isinstance(e, dict):
+                            rid = e.get("id")
+                            for key in ("source_types", "target_types"):
+                                for t in (e.get(key) or []):
+                                    relation_refs.append((rid, key, t))
+
+    # Cross-set referential integrity: a relation's declared domain/range must
+    # name entity types that actually exist. These fields "describe, do not
+    # restrict" (see relation_types.yaml), so this only catches typos/dangling
+    # names — it does not constrain what a source may declare. Skipped when the
+    # entity_types file itself failed to load (empty set would be a false alarm).
+    if entity_types_loaded:
+        for rid, key, t in relation_refs:
+            if isinstance(t, str) and t not in entity_type_ids:
+                errors.append(
+                    f"relation_types.yaml: relation {rid!r} {key} names unknown "
+                    f"entity type {t!r}"
+                )
 
     cw_dir = d / "crosswalks"
     if cw_dir.is_dir():

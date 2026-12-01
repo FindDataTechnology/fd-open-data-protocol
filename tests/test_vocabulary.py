@@ -184,3 +184,17 @@ def test_seeded_variables_carry_family():
     by_code = {(s.code, s.measure): s for s in v.seeded_variables()}
     assert by_code[("gdp", "nominal_current")].family_id == "GDP"
     assert by_code[("population.total", "")].family_id == "Population"
+
+
+def test_relation_domain_range_must_name_known_entity_types(tmp_path):
+    """A relation's source_types/target_types naming an unknown entity type is a typo, not intent."""
+    dst = tmp_path / "vocab"
+    shutil.copytree(SHIPPED, dst)
+    rt = dst / "relation_types.yaml"
+    data = yaml.safe_load(rt.read_text(encoding="utf-8"))
+    data["entries"][0]["target_types"] = list(data["entries"][0].get("target_types") or []) + [
+        "not_a_type"
+    ]
+    rt.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    errs = validate_vocabulary(dst)
+    assert any("not_a_type" in e and "unknown entity type" in e for e in errs), errs

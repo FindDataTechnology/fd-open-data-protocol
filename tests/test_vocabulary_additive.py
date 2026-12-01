@@ -63,12 +63,27 @@ def test_an_unchanged_release_is_additive(releases) -> None:
 def test_removing_an_entry_fails_and_names_it(releases) -> None:
     baseline, current = releases
     entity_types = current / "entity_types.yaml"
+    relations = current / "relation_types.yaml"
+    removed: dict[str, str] = {}
 
     def drop_first(data):
-        removed = data["entries"].pop(0)["id"]
-        data["_dropped"] = removed  # carried only for the assertion below
+        removed_id = data["entries"].pop(0)["id"]
+        removed["id"] = removed_id
+        data["_dropped"] = removed_id  # carried only for the assertion below
 
     _edit(entity_types, drop_first)
+
+    # Keep the release structurally valid so the ONLY error is non-additivity:
+    # a relation must not name an entity type that no longer exists (the
+    # referential-integrity check would otherwise fire first).
+    def prune_relation_refs(data):
+        rid = removed["id"]
+        for e in data["entries"]:
+            for key in ("source_types", "target_types"):
+                if e.get(key):
+                    e[key] = [t for t in e[key] if t != rid]
+
+    _edit(relations, prune_relation_refs)
     _bump_release(current)
     dropped = yaml.safe_load(entity_types.read_text(encoding="utf-8"))["_dropped"]
 
