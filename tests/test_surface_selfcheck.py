@@ -127,3 +127,19 @@ def test_ceiling_breach_fails():
     r = evaluate(repo="x", manifest=m, runtime={"a", "b"}, runtime_error=None,
                  ceilings={"commercial_nonreadonly": 1})
     assert r.code == 1 and any("基线上限" in p for p in r.problems)
+
+
+def test_declared_fallback_accepts_tool_annotations_only_manifests():
+    """只列 tool_annotations 的 manifest（fd-info 形状）也能被共享驱动读懂。"""
+    from fd_open_data_protocol.surface_selfcheck import evaluate
+
+    r = evaluate(
+        repo="x",
+        manifest={"tool_annotations": {"read": {"readOnlyHint": True,
+                                                "destructiveHint": False,
+                                                "idempotentHint": True,
+                                                "openWorldHint": False}}},
+        runtime={"read"},
+        runtime_error=None,
+    )
+    assert r.code == 0, (r.problems, r.undecidable)

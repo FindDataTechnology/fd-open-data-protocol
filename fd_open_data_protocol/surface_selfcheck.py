@@ -92,11 +92,16 @@ def _levels(manifest: dict) -> tuple[dict[str, str], list[str]]:
 
 
 def _declared_fallback(manifest: dict) -> set[str]:
-    """旧形状 `tools: [{name}]` 的声明集（只有本模块的甲臂会用到，判不出时不使用）。"""
+    """声明集：`tools: [{name}]` 或只列 `tool_annotations` 的旧形状。
+
+    只列注解的 manifest（如 fd-info）没有 tool_groups；把注解键当作声明集，
+    否则共享驱动会把运行时工具全部误判为「manifest 未声明」。
+    """
     out = set()
     for t in manifest.get("tools", []) or []:
         if isinstance(t, dict) and t.get("name"):
             out.add(t["name"])
+    out.update((manifest.get("tool_annotations") or {}).keys())
     return out
 
 
