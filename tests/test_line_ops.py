@@ -238,3 +238,16 @@ def test_register_supports_a_fastapi_style_app(tmp_path):
     wellknown.register(app, anchor=anchor)
     response = asyncio.run(app.routes[wellknown.WELL_KNOWN_PATH]())
     assert response.status_code == 200
+
+
+def test_src_layout_uses_a_deeper_parent(tmp_path, monkeypatch):
+    """src 布局（src/pkg/wellknown.py）的仓根是 parents[2]，由消费仓显式声明。"""
+    from fd_open_data_protocol.line_ops import wellknown
+
+    monkeypatch.delenv(wellknown.LINE_MANIFEST_ENV, raising=False)
+    repo = tmp_path / "repo"
+    (repo / "src" / "pkg").mkdir(parents=True)
+    (repo / "line-manifest.json").write_text("{}")
+    anchor = repo / "src" / "pkg" / "wellknown.py"
+    anchor.write_text("")
+    assert wellknown.manifest_path(anchor, up=(2,)) == repo / "line-manifest.json"

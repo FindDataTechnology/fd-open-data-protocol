@@ -15,7 +15,7 @@ LINE_MANIFEST_ENV = "LINE_MANIFEST_PATH"
 MANIFEST_CACHE_CONTROL = "public, max-age=300"
 
 
-def manifest_candidates(anchor: Path | str | None = None) -> list[Path]:
+def manifest_candidates(anchor: Path | str | None = None, *, up: tuple[int, ...] = (1,)) -> list[Path]:
     """按优先级列出可能放清单的位置（`LINE_MANIFEST_PATH` 一项即封顶）。
 
     为什么要链而不是一条：**pip 装进去的包与源码树的 `__file__` 不同**。镜像是
@@ -33,29 +33,31 @@ def manifest_candidates(anchor: Path | str | None = None) -> list[Path]:
         return [Path(override)]
     here = Path(anchor).resolve() if anchor is not None else Path(__file__).resolve()
     return [
-        here.parents[1] / "line-manifest.json",  # 源码树 / 镜像里包与清单同根
+        # Flat layout uses parents[1]; a src/ layout (e.g. paper-trading) needs
+        # parents[2] because parents[1] is `src/`. Consumers name their depth.
+        *(here.parents[n] / "line-manifest.json" for n in up),
         Path.cwd() / "line-manifest.json",       # pip 装的包：CWD 才是仓根
         here.parent / "line-manifest.json",      # 清单与包同级（兜底）
     ]
 
 
-def manifest_path(anchor: Path | str | None = None) -> Path:
+def manifest_path(anchor: Path | str | None = None, *, up: tuple[int, ...] = (1,)) -> Path:
     """实际取用的清单路径；都不存在时返回首选位置（让 404 能点名期望路径）。"""
-    candidates = manifest_candidates(anchor)
+    candidates = manifest_candidates(anchor, up=up)
     for candidate in candidates:
         if candidate.exists():
             return candidate
     return candidates[0]
 
 
-def manifest_response(anchor: Path | str | None = None) -> tuple[int, bytes, list[tuple[bytes, bytes]]]:
+def manifest_response(anchor: Path | str | None = None, *, up: tuple[int, ...] = (1,)) -> tuple[int, bytes, list[tuple[bytes, bytes]]]:
     """(status, body, extra_headers) —— 不读网络、不建会话。
 
     缺失=404（该线未发布清单，属配置事实）；存在但不可解析=500（属缺陷，不能
     伪装成 404 让调用方以为「本来就没有」）。
     """
     json_headers = [(b"content-type", b"application/json; charset=utf-8")]
-    path = manifest_path(anchor)
+    path = manifest_path(anchor, up=up)
     try:
         raw = path.read_bytes()
     except FileNotFoundError:
@@ -72,7 +74,7 @@ def manifest_response(anchor: Path | str | None = None) -> tuple[int, bytes, lis
     ]
 
 
-def register(mcp, anchor: Path | str | None = None) -> None:
+def register(mcp, anchor: Path | str | None = None, *, up: tuple[int, ...] = (1,)) -> None:
     """Mount the endpoint on a FastMCP instance (stdio has no HTTP face, so skip).
 
     ``custom_route`` is used rather than wrapping ASGI so the route exists in
@@ -87,7 +89,7 @@ def register(mcp, anchor: Path | str | None = None) -> None:
     from starlette.responses import Response  # only the HTTP branch needs it
 
     def _response() -> "Response":
-        status, body, extra = manifest_response(anchor)
+        status, body, extra = manifest_response(anchor, up=up)
         headers = {k.decode(): v.decode() for k, v in extra}
         return Response(
             content=body,
