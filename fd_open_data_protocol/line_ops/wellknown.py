@@ -84,14 +84,9 @@ def register(mcp, anchor: Path | str | None = None) -> None:
         ``wellknown.py`` adapter) so the manifest candidate chain resolves
         against that repo, not against this shared package.
     """
-    if not hasattr(mcp, "custom_route"):  # pragma: no cover - dependency error
-        raise RuntimeError(
-            "fastmcp 缺 custom_route：无法挂 " + WELL_KNOWN_PATH + "（升级依赖，别静默跳过）"
-        )
-    @mcp.custom_route(WELL_KNOWN_PATH, methods=["GET"])
-    async def line_manifest(_request):  # noqa: ANN001 - ASGI boundary
-        from starlette.responses import Response  # only the HTTP branch needs it
+    from starlette.responses import Response  # only the HTTP branch needs it
 
+    def _response() -> "Response":
         status, body, extra = manifest_response(anchor)
         headers = {k.decode(): v.decode() for k, v in extra}
         return Response(
@@ -100,3 +95,21 @@ def register(mcp, anchor: Path | str | None = None) -> None:
             media_type="application/json; charset=utf-8",
             headers=headers,
         )
+
+    if hasattr(mcp, "custom_route"):
+        @mcp.custom_route(WELL_KNOWN_PATH, methods=["GET"])
+        async def line_manifest(_request):  # noqa: ANN001 - ASGI boundary
+            return _response()
+
+        return
+
+    if hasattr(mcp, "get"):
+        @mcp.get(WELL_KNOWN_PATH, include_in_schema=False)
+        async def line_manifest_route():
+            return _response()
+
+        return
+
+    raise RuntimeError(
+        "应用既没有 custom_route 也没有 get：无法挂 " + WELL_KNOWN_PATH + "（别静默跳过）"
+    )

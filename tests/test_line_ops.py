@@ -207,3 +207,34 @@ def test_register_mounts_the_endpoint_and_serves_the_manifest(tmp_path):
     ok = asyncio.run(handler(None))
     assert ok.status_code == 200
     assert ok.headers.get("cache-control") == wellknown.MANIFEST_CACHE_CONTROL
+
+
+def test_register_supports_a_fastapi_style_app(tmp_path):
+    """paper-trading 是 FastAPI 单进程：register 必须走 app.get，而不是 custom_route。"""
+    import asyncio
+
+    import pytest
+
+    pytest.importorskip("starlette.responses")
+    from fd_open_data_protocol.line_ops import wellknown
+
+    class FakeApp:
+        def __init__(self):
+            self.routes = {}
+
+        def get(self, path, include_in_schema=True):
+            def deco(fn):
+                self.routes[path] = fn
+                return fn
+
+            return deco
+
+    repo = tmp_path / "repo"
+    (repo / "pkg").mkdir(parents=True)
+    anchor = repo / "pkg" / "server.py"
+    anchor.write_text("")
+    (repo / "line-manifest.json").write_text('{"line": "paper-trading"}')
+    app = FakeApp()
+    wellknown.register(app, anchor=anchor)
+    response = asyncio.run(app.routes[wellknown.WELL_KNOWN_PATH]())
+    assert response.status_code == 200
