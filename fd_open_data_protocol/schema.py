@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 from functools import lru_cache
-from typing import Any, Iterable, Optional
+from typing import Any, Iterable, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -272,15 +272,53 @@ class RelationshipSpec(BaseModel):
     resolver_module: Optional[str] = None
 
 
+class CapabilitySpec(BaseModel):
+    """A process provider's addressable capability (process-provider spec).
+
+    A process provider acts on an internal system instead of producing
+    ``(concept, entity, date)`` observations. Its manifest declares the
+    capability node identity and shape; the projection writes only this index
+    entry, never the system's data body (second-source ban).
+    """
+
+    external_key: str  # semantic key, unique within (scope, kind)
+    description: Optional[str] = None
+    parameters: list[ParamSpec] = Field(default_factory=list)
+    returns: Optional[str] = None  # description of the action result
+    required_scopes: list[str] = Field(default_factory=list)  # e.g. crm.read
+
+    @field_validator("external_key")
+    @classmethod
+    def _key_not_blank(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("capability external_key must be non-blank")
+        return v.strip()
+
+    @field_validator("required_scopes")
+    @classmethod
+    def _scopes_not_blank(cls, v: list[str]) -> list[str]:
+        return [s.strip() for s in v if s and s.strip()]
+
+
 class DatasourceManifest(BaseModel):
     version: str = "1"
     name: str
     label: str
     source_url: Optional[str] = None
     scanner_mode: str = "upstream-curated"
+    # Provider placement (provider-placement spec): cloud = hub process,
+    # edge = customer-side runner. Omitted in old manifests -> cloud.
+    placement: Literal["cloud", "edge"] = "cloud"
+    # Credential source (provider-credential-binding spec): hub = platform's
+    # own env credentials, user = per-caller BYOK key.
+    credential: Literal["hub", "user"] = "hub"
+    # data = produces observations; process = acts on an internal system;
+    # both = both faces (two consumption paths, one manifest).
+    provider_kind: Literal["data", "process", "both"] = "data"
+    capabilities: list[CapabilitySpec] = Field(default_factory=list)
     requires: list[str] = Field(default_factory=list)
     ranking_seed: list[float] = Field(default_factory=lambda: [0.5, 0.5])
-    functions: list[FunctionSpec]
+    functions: list[FunctionSpec] = Field(default_factory=list)
     concepts: list[ConceptHint] = Field(default_factory=list)
     # Entity coverage declarations (which entity types this datasource covers)
     entities: list[EntitySpec] = Field(default_factory=list)
@@ -288,6 +326,20 @@ class DatasourceManifest(BaseModel):
     entity_definitions: list[Entity] = Field(default_factory=list)
     relationships: list[RelationshipSpec] = Field(default_factory=list)
     fetch: Optional[FetchRef] = None
+
+    @model_validator(mode="after")
+    def _kind_face_present(self) -> "DatasourceManifest":
+        # Data manifests may be empty for backward compatibility (old catalogs
+        # with zero functions load unchanged); a process face cannot be empty,
+        # or the projection would publish nothing while claiming to be one.
+        if self.provider_kind in ("process", "both") and not self.capabilities:
+            raise ValueError("process provider manifest must declare at least one capability")
+        return self
+
+    def routes_to_capability_projection(self) -> bool:
+        """True when the loader must route this manifest to the capability
+        catalog as well as (or instead of) observation ingest."""
+        return self.provider_kind in ("process", "both")
 
 
 # ---------------------------------------------------------------------------

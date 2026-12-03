@@ -85,7 +85,7 @@ my-source = "my_pkg.catalog:CATALOG"
 
 ## Schema
 
-- **`DatasourceManifest`**: name, label, source_url, scanner_mode, ranking_seed, functions[], concepts[], entities[], entity_definitions[], relationships[], fetch.
+- **`DatasourceManifest`**: name, label, source_url, scanner_mode, ranking_seed, functions[], concepts[], entities[], entity_definitions[], relationships[], fetch, `placement` (`cloud`|`edge`, default `cloud`), `credential` (`hub`|`user`, default `hub`), `provider_kind` (`data`|`process`|`both`, default `data`), capabilities[].
 - **`FunctionSpec`**: command, category, description, parameters[], columns[], frequency, verified.
 - **`ColumnSpec`**: name, type, description, meaning, semantic_type, `frequency` + `datasource` (column-level).
 - **`ConceptHint`**: column, concept, `entity_type`, `measure`, unit, frequency, confidence, `concept_family` (optional).
