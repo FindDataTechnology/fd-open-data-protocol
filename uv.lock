@@ -78,6 +78,9 @@ dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
 ]
+line-ops = [
+    { name = "httpx" },
+]
 registry = [
     { name = "psycopg", extra = ["binary"] },
 ]
@@ -85,13 +88,14 @@ registry = [
 [package.metadata]
 requires-dist = [
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27" },
+    { name = "httpx", marker = "extra == 'line-ops'", specifier = ">=0.27" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'registry'", specifier = ">=3.1" },
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23" },
     { name = "pyyaml", specifier = ">=6.0" },
 ]
-provides-extras = ["dev", "registry"]
+provides-extras = ["dev", "line-ops", "registry"]
 
 [[package]]
 name = "h11"
