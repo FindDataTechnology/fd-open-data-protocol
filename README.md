@@ -29,6 +29,16 @@ fd-open-data-mcp migrate \
 fd-open-data-mcp serve
 ```
 
+## MCP surface self-report (self-healing)
+
+`surface_report` 启动自报工具面给 registry。**失败不再封口**：单次上报耗尽重试后，
+后台任务按指数退避（60s 起、上限 30 分钟一次）持续复试，成功即停；进程内只有一个在飞
+任务（`ensure_started` 单次封口）。状态可经 `surface_state(mcp)` 区分 `never` / `retrying` /
+`ok`、失败次数与最后尝试时刻，供检查器判断陈旧 vs 当前。
+
+> **生效需重新发布 protocol 包并重建 5 个消费方镜像**（库打进镜像）：`wire-ops-mcp`、
+> `wanxing-ops-mcp`、`wire-build-mcp`、`lex-ops-mcp`、`fd-paper-trading`。
+
 ## The manifest
 
 A YAML/JSON file (or a Python module exposing `CATALOG`):

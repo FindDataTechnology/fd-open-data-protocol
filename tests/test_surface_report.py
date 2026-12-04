@@ -207,3 +207,86 @@ async def test_start_background_marks_failed_state(monkeypatch):
     task = sr.start_background(mcp)
     await asyncio.wait_for(task, 5)
     assert mcp._surface_report == "failed"
+
+
+class _Stop(Exception):
+    """测试替身：让被 monkeypatch 的 asyncio.sleep 停住循环，记录已产生的退避。"""
+
+
+async def test_recovers_after_transient_failure(monkeypatch):
+    """首次失败 → 后台复试成功 → 状态 ok（陈旧 latch 自我修复）。"""
+    _configure(monkeypatch)
+    calls: list = []
+
+    async def flaky(mcp, *, prefix="WIRE", httpx=None):
+        calls.append(1)
+        return len(calls) >= 2  # 第一次失败，第二次成功
+    monkeypatch.setattr(sr, "report_surface", flaky)
+    delays: list = []
+    import fd_open_data_protocol.surface_report as sr_mod
+    async def fake_sleep(delay: float) -> None:
+        delays.append(delay)
+    monkeypatch.setattr(sr_mod.asyncio, "sleep", fake_sleep)
+
+    mcp = FakeMCP(["t"])
+    assert sr.surface_state(mcp) == {"status": "never", "failures": 0, "last_attempt": None}
+    task = sr.start_background(mcp)
+    await asyncio.wait_for(task, 5)
+    assert mcp._surface_report == "ok"
+    assert len(calls) == 2
+    assert delays and delays[0] >= 60  # 失败后至少等一次退避才复试
+    assert sr.surface_state(mcp)["status"] == "ok"
+
+
+async def test_persistent_failure_is_rate_limited(monkeypatch):
+    """持续失败：复试受退避限速（不会每次请求/每个循环立刻再打）。"""
+    _configure(monkeypatch)
+    calls: list = []
+
+    async def always_fail(mcp, *, prefix="WIRE", httpx=None):
+        calls.append(1)
+        return False
+    monkeypatch.setattr(sr, "report_surface", always_fail)
+    delays: list = []
+
+    async def fake_sleep(delay: float) -> None:
+        delays.append(delay)
+        raise _Stop()  # 第一次复试等待即停，避免无限循环
+    import fd_open_data_protocol.surface_report as sr_mod
+    monkeypatch.setattr(sr_mod.asyncio, "sleep", fake_sleep)
+
+    mcp = FakeMCP(["t"])
+    task = sr.start_background(mcp)
+    try:
+        await asyncio.wait_for(task, 5)
+    except (asyncio.TimeoutError, _Stop):
+        task.cancel()
+    assert len(calls) == 1, "失败后必须经退避才复试，不得立即连打"
+    assert delays == [60.0], "首次失败后 60s 才复试（指数退避起点）"
+    st = sr.surface_state(mcp)
+    assert st["status"] == "retrying" and st["failures"] == 1 and st["last_attempt"]
+
+
+async def test_single_in_flight_across_ensure_started(monkeypatch):
+    """ensure_started 重复触发只留一个在飞任务（并发安全）。"""
+    _configure(monkeypatch)
+
+    async def ok_report(mcp, *, prefix="WIRE", httpx=None):
+        return True
+    monkeypatch.setattr(sr, "report_surface", ok_report)
+    import fd_open_data_protocol.surface_report as sr_mod
+
+    async def _no_sleep(delay: float) -> None:
+        return None
+    monkeypatch.setattr(sr_mod.asyncio, "sleep", _no_sleep)
+
+    mcp = FakeMCP(["t"])
+    sr.ensure_started(mcp)
+    first = mcp._surface_task
+    assert first is not None
+    sr.ensure_started(mcp)
+    sr.ensure_started(mcp)
+    assert mcp._surface_task is first, "重复 ensure_started 不得另起任务"
+    await asyncio.wait_for(first, 5)
+    await asyncio.wait_for(first, 5)  # 已完成任务不应再复位
+    assert mcp._surface_report == "ok"

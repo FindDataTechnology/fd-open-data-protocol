@@ -10,7 +10,9 @@
 
 纪律：
 - 失败**不阻塞启动**——registry 不可达时服务照常提供能力；
-- 有界重试 15s/1m/5m/30m ×4（`REGISTRY_SURFACE_BACKOFF` 可覆盖），成功即停——不是心跳；
+- 有界重试 15s/1m/5m/30m ×4（`REGISTRY_SURFACE_BACKOFF` 可覆盖），成功即停——单次上报不是心跳；
+- **自愈**：单次上报失败后后台任务继续按指数退复试（60s 起、上限 30 分钟一次），成功即停；
+  进程内只有一个在飞任务（`ensure_started` 单次封口），失败不刷日志（除每次复试一条 warning）；
 - 未配置时**静默跳过**（本地开发/未上牌形态，零行为变化）。
 
 env（按 `prefix` 派生，默认 `WIRE`；各服务用自己前缀，见 `ensure_started(prefix=...)`）：
@@ -24,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -143,8 +146,31 @@ def report_state(ok: bool, configured: bool) -> str:
     return "ok" if ok else "failed"
 
 
+def _report_state(mcp) -> dict:
+    """进程内自报生命周期。status: never / retrying / ok；另记失败数与最后尝试时刻。"""
+    st = getattr(mcp, "_surface_report_state", None)
+    if st is None:
+        st = {"status": "never", "failures": 0, "last_attempt": None}
+        mcp._surface_report_state = st
+    return st
+
+
+def surface_state(mcp) -> dict:
+    """自报状态只读副本：never / retrying / ok + 失败次数 + 最后尝试时刻（epoch 秒）。"""
+    return dict(_report_state(mcp))
+
+
+def _retry_delay(failures: int) -> float:
+    """自愈复试退避：首次 60s，之后指数、上限 30 分钟一次。"""
+    return min(60.0 * (2 ** max(failures - 1, 0)), 1800.0)
+
+
 def start_background(mcp, *, prefix: str = "WIRE") -> asyncio.Task | None:
-    """fire-and-forget 自报任务；未配置时返回 None（零行为变化）。"""
+    """fire-and-forget 自报任务；未配置时返回 None（零行为变化）。
+
+    单次上报失败**不封口**：继续按 `_retry_delay` 指数退复试，成功即停。进程内
+    仅一个任务（由 `ensure_started` 封口），故同一进程只允许一个在飞上报。
+    """
     if _configured(prefix) is None:
         return None
 
@@ -152,10 +178,26 @@ def start_background(mcp, *, prefix: str = "WIRE") -> asyncio.Task | None:
         # 吞掉一切异常：网络层失败 report_surface 自己消化，但代码层缺陷
         # （参数错、序列化炸）也不能把后台任务变成未处理异常——状态置 failed。
         try:
-            ok = await report_surface(mcp, prefix=prefix)
-            mcp._surface_report = report_state(ok, configured=True)
+            while True:
+                st = _report_state(mcp)
+                st["in_flight"] = True
+                st["last_attempt"] = time.time()
+                try:
+                    ok = await report_surface(mcp, prefix=prefix)
+                finally:
+                    st["in_flight"] = False
+                if ok:
+                    st.update(status="ok", failures=0)
+                    mcp._surface_report = "ok"
+                    return
+                st["failures"] += 1
+                st["status"] = "retrying"
+                mcp._surface_report = "failed"
+                await asyncio.sleep(_retry_delay(st["failures"]))
         except Exception:  # noqa: BLE001 — fire-and-forget 边界
-            mcp._surface_report = report_state(False, configured=True)
+            st = _report_state(mcp)
+            st["status"] = "retrying"
+            mcp._surface_report = "failed"
 
     return asyncio.create_task(_runner())
 
